@@ -524,7 +524,7 @@ function classeDe(r, ctx) { if (!ctx.xok) return ''; const it = ctx.xmap.get(r.i
 // registro MS no formato da Anvisa (1.1524.0011.005-3)
 const fmtMs = ms => /^\d{13}$/.test(ms) ? `${ms[0]}.${ms.slice(1, 5)}.${ms.slice(5, 9)}.${ms.slice(9, 12)}-${ms[12]}` : ms;
 const msMini = ms => h('span', { class: 'msmini', title: 'Registro MS lançado no Procfit' }, 'MS ' + fmtMs(ms));
-const prodLine = (r, ctx) => { const c = classeDe(r, ctx); return [prodName(r.ms, ctx), c ? h('span', { class: 'cls', title: 'Classe terapêutica no arquivo XML' }, 'classe ' + c) : null, ' · lote ', h('b', { class: 'mono' }, r.lote), ` · ${pl(r.qty, 'un.', 'un.')}`]; };
+const prodLine = (r, ctx) => { const c = classeDe(r, ctx); return [prodName(r.ms, ctx), h('span', { class: 'muted' }, `${r.prod ? ' · cód. ' + r.prod : ''}${r.ms ? ' · MS ' + r.ms : ''}`), c ? h('span', { class: 'cls', title: 'Classe terapêutica no arquivo XML' }, 'classe ' + c) : null, ' · lote ', h('b', { class: 'mono' }, r.lote), ` · ${pl(r.qty, 'un.', 'un.')}`]; };
 const usoUp = it => String((it && it.uso) || '').toUpperCase();
 function rowOfItem(it, ctx) { for (const [ri, x] of ctx.xmap) if (x === it) return ctx.rows.find(r => r.i === ri); return null; }
 function glpResumo(ctx) { if (!ctx.glp.length) return 'nenhuma venda de GLP-1 no período'; const us = ctx.glp.map(r => usoUp(ctx.xmap.get(r.i))), s = us.filter(u => u === 'S').length, n = us.filter(u => u === 'N').length; return `${pl(ctx.glp.length, 'venda')} · ${s} com uso contínuo (S)${n ? ` · ${n} sem (N)` : ''}`; }
@@ -660,11 +660,11 @@ function analyze(ctx) {
     if (cl.length) { const linhas = cl.map(r => ({ r, c: classeDe(r, ctx) }));
       add({ key: 'classe:' + fnv(linhas.map(x => x.r.raw + '|' + x.c).join('\n')), sev: 'trainee', order: 3, title: `Classe terapêutica: conferir com o trainee (${pl(cl.length, 'entrada')})`, where: 'Produtos da lista de atenção que entraram no período. A classe tem que ser a que a loja tem na Anvisa.',
         fix: fixBox('trainee', '📞', 'Envie ao trainee antes de transmitir', 'A mensagem do passo 4 já leva cada produto com a classe que está no arquivo. Não altere a classe por conta própria.'),
-        extra: tbl(['Produto', 'Nota fiscal', 'Lote', 'Qtd', 'Classe no arquivo'], linhas.map(({ r, c }) => [r.desc, `${r.doc} · ${brs(r.date)}`, r.lote, r.qty, c ? h('b', null, 'classe ' + c) : h('span', { class: 'hl' }, 'não encontrada')]), [3]),
-        msg: 'Classe terapêutica (conferir):\n' + linhas.map(({ r, c }) => `   • ${r.desc} · NF ${r.doc} · lote ${r.lote} · *${c ? 'classe ' + c : 'classe ?'}* no arquivo`).join('\n'), canDone: 'Já revisado com o trainee' }); }
+        extra: tbl(['Produto', 'Código', 'Registro MS', 'Nota fiscal', 'Lote', 'Qtd', 'Classe no arquivo'], linhas.map(({ r, c }) => [r.desc, h('span', { class: 'mono' }, r.prod || '—'), h('span', { class: 'mono' }, r.ms || '—'), `${r.doc} · ${brs(r.date)}`, r.lote, r.qty, c ? h('b', null, 'classe ' + c) : h('span', { class: 'hl' }, 'não encontrada')]), [5]),
+        msg: 'Classe terapêutica (conferir):\n' + linhas.map(({ r, c }) => `   • ${r.desc}${r.prod ? ' · cód. ' + r.prod : ''}${r.ms ? ' · MS ' + r.ms : ''} · NF ${r.doc} · lote ${r.lote} · *${c ? 'classe ' + c : 'classe ?'}* no arquivo`).join('\n'), canDone: 'Já revisado com o trainee' }); }
     for (const [ms, set] of X.classeByMs) if (set.size > 1) { const cs = [...set].sort().join(' e ');
       add({ key: 'classeDiv:' + ms + ':' + cs, sev: 'trainee', order: 3, title: 'Mesmo produto com duas classes no arquivo', where: [h('b', null, prodName(ms, ctx)), ` · registro ${ms}`],
-        fix: fixBox('trainee', '📞', ['No arquivo aparece como ', h('code', null, 'classe ' + cs)], 'Envie ao trainee antes de transmitir.'), msg: `Produto com duas classes no arquivo · ${prodName(ms, ctx)} · MS ${ms} · classes ${cs}`, canDone: 'Já revisado com o trainee' }); }
+        fix: fixBox('trainee', '📞', ['No arquivo aparece como ', h('code', null, 'classe ' + cs)], 'Envie ao trainee antes de transmitir.'), msg: `Produto com duas classes no arquivo · ${prodName(ms, ctx)}${(cods => cods.length ? ' · cód. ' + cods.join('/') : '')([...new Set(rows.filter(x => x.ms === ms && x.prod).map(x => x.prod))])} · MS ${ms} · classes ${cs}`, canDone: 'Já revisado com o trainee' }); }
     E = 1;
   }
 
@@ -727,7 +727,7 @@ function issueSaldo(e, ctx) {
       h('div', { class: 'msgrid' },
         h('span', { class: 'k' }, mi.split ? 'Registro no Procfit' : 'Registro no Procfit (errado)'), h('span', null, h('span', { class: mi.split ? 'mono' : 'from' }, r.ms), ' ', h('span', { class: 'muted' }, prodName(r.ms, ctx))),
         mi.to.length ? mi.to.map(t => [h('span', { class: 'k' }, mi.split ? (t.ms === r.ms ? `Fica neste registro (${t.qty} un.)` : `Vai para (${t.qty} un.)`) : 'Registro correto (Anvisa)'), h('span', null, h('span', { class: 'to' }, t.ms), ' ', h('span', { class: 'muted' }, t.nome))]) : [h('span', { class: 'k' }, 'Registro correto'), h('span', null, 'conferir na Anvisa')]));
-    msg = `${titles[scen]} · ${r.desc} · lote ${r.lote} · ${r.qty} un. · ${whereTxt(r, ctx)} · ${msTxt(r, ctx)}`;
+    msg = `${titles[scen]} · ${r.desc}${r.prod ? ' · cód. ' + r.prod : ''} · lote ${r.lote} · ${r.qty} un. · ${whereTxt(r, ctx)} · ${msTxt(r, ctx)}`;
   } else {
     const opts = sg.list.filter(o => o.type !== 'ms'), best = opts[0];
     const livres = n => `${n} livre${n === 1 ? '' : 's'}`;
